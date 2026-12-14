@@ -52,14 +52,14 @@ P = {
     # Axial Z layout (mm, Z=0 at nose tip of bottom sand strainer)
     # No in-pump damper — soft PWM at the surface handles pulsation.
     #   Screen:   0 .. 52
-    #   Inlet:    40 .. 95.9  (shoulder at 82, spigot+O-ring at 92..95.9; below bobbin ledge cone)
-    #   Liner:    98 .. 228   (130 mm clear honed 316 SS bore; bumpers at 98.5 & 224.5)
-    #   Actuator: 82 .. 246   (164 mm COTS flux shell + potted bobbin w/ M28 ends)
-    #   Top Cap:  229 .. 286  (O-ring spigot + M28 into actuator, integral 1/2" PEX barb)
-    "z_act_bot": 82.0,
-    "z_act_top": 246.0,
-    "z_liner_bot": 98.0,
-    "z_liner_top": 228.0,
+    #   Inlet:    40 .. ~84  (short hex; shoulder at 70, spigot+O-ring below bobbin ledge)
+    #   Liner:    86 .. 216  (130 mm clear honed 316 SS bore)
+    #   Actuator: 70 .. 234  (164 mm COTS flux shell + potted bobbin w/ M28 ends)
+    #   Top Cap:  short collar + 2-barb 1/2" PEX (spigot + M28 into actuator)
+    "z_act_bot": 70.0,
+    "z_act_top": 234.0,
+    "z_liner_bot": 86.0,
+    "z_liner_top": 216.0,
 
     # ISO 68-1 metric threads (M28x2.5 actuator, M30x2.5 strainer)
     # th_clear = extra diametral clearance beyond basic profile for PETG↔PETG pro fit
@@ -438,14 +438,14 @@ def build_model(doc_name="SandWellPump", save_path=None):
     g_ref.Label = "00_Well_Reference (1-1/2 Sch40 ID 40.89 — no solid, see audit)"
 
     # ==========================================================================
-    # 02. ACTUATOR CARTRIDGE (Z = 82..246, potted COTS tubes + 3D-printed bobbin)
+    # 02. ACTUATOR CARTRIDGE (potted COTS tubes + 3D-printed bobbin)
     # ==========================================================================
-    z_act0 = P["z_act_bot"]                # 82.0
-    z_act1 = P["z_act_top"]                # 246.0
-    z_lin0 = P["z_liner_bot"]              # 98.0
-    z_lin1 = P["z_liner_top"]              # 228.0
+    z_act0 = P["z_act_bot"]                # 70.0
+    z_act1 = P["z_act_top"]                # 234.0
+    z_lin0 = P["z_liner_bot"]              # 86.0
+    z_lin1 = P["z_liner_top"]              # 216.0
 
-    # COTS 1-3/8" OD x 0.065" wall 1018 DOM steel flux shell (Z = 82..246, 164 mm)
+    # COTS 1-3/8" OD x 0.065" wall 1018 DOM steel flux shell (164 mm)
     # Small notch at top rim (+X) lets the potted 2-wire cable exit into the well annulus
     flux_shell = make_tube(r_od, r_shell_in, z_act0, z_act1 - z_act0)
     rim_notch = Part.makeBox(4.0, P["cable_slot_w"], 7.0,
@@ -454,18 +454,17 @@ def build_model(doc_name="SandWellPump", save_path=None):
     add_part(doc, g_act, "Outer_Steel_Flux_Shell", flux_shell, C_STEEL,
              label="COTS 1-3/8x0.065 1018 DOM Steel Flux Shell")
 
-    # COTS 22 mm OD x 1.0 mm wall 316 SS honed cylinder liner (Z = 98..228, 130 mm)
-    # Sits between bottom spigot (tip Z=95.9, below ledge cone at ~96.08) and top (Z=229).
+    # COTS 22 mm OD x 1.0 mm wall 316 SS honed cylinder liner (130 mm)
     ss_liner = make_tube(r_liner_out, r_liner_in, z_lin0, z_lin1 - z_lin0)
     add_part(doc, g_act, "SS316_Cylinder_Liner", ss_liner, C_SS316,
              label="COTS 22x1mm 316 SS Cylinder Liner (20.0mm ID)")
 
-    # Coil A (+) upper and Coil B (-) lower, symmetric around mid-stroke pole Z = 171.5 mm
-    # Plunger mid-stroke ≈ Z 121..206.5 (pole shoe 10 mm @ 171.5; 5+5 magnet stacks)
-    z_div0 = 169.5
-    z_div1 = 173.5
-    z_coilB0 = z_div0 - P["coil_len"]      # 119.5
-    z_coilA1 = z_div1 + P["coil_len"]      # 223.5
+    # Coil A (+) upper and Coil B (-) lower; divider keeps same offset from actuator bottom
+    z_div_c = z_act0 + 89.5                # was 171.5 @ act_bot=82
+    z_div0 = z_div_c - 2.0
+    z_div1 = z_div_c + 2.0
+    z_coilB0 = z_div0 - P["coil_len"]
+    z_coilA1 = z_div1 + P["coil_len"]
 
     coil_a = make_tube(P["coil_od"] / 2.0, P["coil_id"] / 2.0, z_div1, P["coil_len"])
     coil_b = make_tube(P["coil_od"] / 2.0, P["coil_id"] / 2.0, z_coilB0, P["coil_len"])
@@ -495,18 +494,18 @@ def build_model(doc_name="SandWellPump", save_path=None):
         (r_bob_od, z_act1),
         (r_th_in_root, z_act1),
         # Internal profile descending top collar -> O-ring bore -> liner seat -> bottom collar
-        (r_th_in_root, 234.5),
-        (r_oring_bore, 234.5),
+        (r_th_in_root, z_act1 - 11.5),
+        (r_oring_bore, z_act1 - 11.5),
         (r_oring_bore, z_lin1),              # Top liner stop (upward seat — OK)
         (r_liner_seat, z_lin1),
         (r_liner_seat, z_lin0),
         (r_oring_bore, z_lin0 - liner_ledge_h),  # 45 deg underside of bottom liner ledge
-        (r_oring_bore, 92.0),
-        (r_th_in_root, 92.0),
+        (r_oring_bore, z_act0 + 10.0),
+        (r_th_in_root, z_act0 + 10.0),
     ]
     bobbin = make_revolved_profile(bobbin_pts)
 
-    # Potted strain-relief cable exit boss on +X side of top bobbin flange (Z = 240..247)
+    # Potted strain-relief cable exit boss on +X side of top bobbin flange
     wire_boss = Part.makeBox(3.0, 5.4, 7.0, App.Vector(r_od - 2.6, -2.7, z_act1 - 6.0))
     od_clip = Part.makeCylinder(r_od - 0.05, 16.0, App.Vector(0, 0, z_act1 - 8.0))
     bobbin = bobbin.fuse(wire_boss.common(od_clip))
@@ -515,14 +514,14 @@ def build_model(doc_name="SandWellPump", save_path=None):
     section_bodies["Coil_Bobbin_Threaded_Core"] = bobbin.copy()
 
     # Internal M28x2.5 threads (offset by +0.5*pitch relative to male threads for clean meshing!)
-    th_bot_in = make_thread_rings(r_th_in_root, r_th_in_crest, 82.0, 9.5, P["th_pitch"],
+    th_bot_in = make_thread_rings(r_th_in_root, r_th_in_crest, z_act0, 9.5, P["th_pitch"],
                                   external=False, phase_offset=0.5 * P["th_pitch"])
-    th_top_in = make_thread_rings(r_th_in_root, r_th_in_crest, 235.0, 10.5, P["th_pitch"],
+    th_top_in = make_thread_rings(r_th_in_root, r_th_in_crest, z_act1 - 11.0, 10.5, P["th_pitch"],
                                   external=False, phase_offset=0.5 * P["th_pitch"])
     section_threads["Coil_Bobbin_Threaded_Core"] = [
-        make_thread_rings(r_th_in_root, r_th_in_crest, 82.0, 9.5, P["th_pitch"],
+        make_thread_rings(r_th_in_root, r_th_in_crest, z_act0, 9.5, P["th_pitch"],
                           external=False, phase_offset=0.5 * P["th_pitch"], **_HEMI),
-        make_thread_rings(r_th_in_root, r_th_in_crest, 235.0, 10.5, P["th_pitch"],
+        make_thread_rings(r_th_in_root, r_th_in_crest, z_act1 - 11.0, 10.5, P["th_pitch"],
                           external=False, phase_offset=0.5 * P["th_pitch"], **_HEMI),
     ]
     if th_bot_in:
@@ -540,13 +539,13 @@ def build_model(doc_name="SandWellPump", save_path=None):
     add_part(doc, g_act, "Bumper_Upper_Viton", bumper_top, C_VITON, label="COTS Viton Upper Stroke Bumper")
 
     # ==========================================================================
-    # 03. PLUNGER ASSEMBLY (mid-stroke Z ≈ 121..205.5, 38 mm stroke → BDC≈102, TDC≈225.5)
+    # 03. PLUNGER ASSEMBLY
     # Printed magnet can slips into head sockets (glue); deck traps magnet stack.
     # One low MUU (no grit wiper); clearance OD elsewhere. No SS sleeve / wear band.
-    # Pole shoe centered on coil divider (Z=171.5).
+    # Pole shoe centered on coil divider.
     # ==========================================================================
-    z_p0 = 121.0
-    z_pole0 = 171.5 - P["pole_shoe_h"] / 2.0          # 166.5
+    z_p0 = z_act0 + 39.0                              # mid-stroke piston tip
+    z_pole0 = z_div_c - P["pole_shoe_h"] / 2.0
     z_mag_bot0 = z_pole0 - P["magnet_stack_h"]        # 141.5 — magnet seat floor in head
     z_mag_top0 = z_pole0 + P["pole_shoe_h"]           # 176.5
     z_mag_top1 = z_mag_top0 + P["magnet_stack_h"]     # 201.5
@@ -675,51 +674,52 @@ def build_model(doc_name="SandWellPump", save_path=None):
              label="3D-Printed Magnet Can (slip-in glue sockets; traps magnet stack)")
 
     # ==========================================================================
-    # 04. INLET CHECK-VALVE HOUSING & SCREW-ON SAND STRAINER (Z = 0..97)
+    # 04. INLET CHECK-VALVE HOUSING & SCREW-ON SAND STRAINER
     # ==========================================================================
-    # Screws cleanly into bottom of Actuator Cartridge (shoulder Z=82, spigot in 26 mm bore).
-    # CV1 uses the same 1/4" Viton ball as CV2 for one spare part.
-    # Print standing on Z (strainer threads on bed, spigot up). Internal necks use 45-deg cones.
-    # Spigot tip must stay below bobbin bottom-liner 45-deg ledge (cone starts ~Z=96.08).
-    z_inlet_spigot_top = 95.9
+    # Short hex; modest stem below ball; pin stays in solid hex above strainer threads.
+    # Spigot tip stays below bobbin liner-ledge cone. Print standing on Z.
+    z_inlet_bot = 48.0
+    z_collar1 = z_inlet_bot + 10.0                    # 58 — ~4 turns M30x2.5
+    z_inlet_spigot_top = z_act0 + 13.9                # 83.9 — below bobbin ledge
+    z_inlet_gr0, z_inlet_gr1 = z_act0 + 10.0, z_act0 + 13.8
+    # Seat ~5.5 mm above orifice; pin ≥4 mm above collar into hex OD
+    z_cv1_seat = z_inlet_bot + 5.5                    # 53.5
+    z_cv1_ball = z_cv1_seat + 3.0                     # 56.5
+    z_cv1_pin = z_cv1_ball + ball_r + ball_lift       # ~62.2 (hex starts at 58)
+    z_bore0 = z_cv1_pin + 2.0                         # liner-bore start above pin
     inlet_pts = [
-        (2.40, 40.0),        # Inlet orifice ~4.8 mm ID (< 1/4" ball)
-        (r_scr_ext_root, 40.0),
-        (r_scr_ext_root, 51.0),
-        (r_od, 51.0),        # Full 34.93 mm OD wrench-flat body
-        (r_od, z_act0),      # Shoulder stops cleanly at Z = 82.0 against steel flux shell
+        (2.40, z_inlet_bot),  # Inlet orifice ~4.8 mm ID (< 1/4" ball)
+        (r_scr_ext_root, z_inlet_bot),
+        (r_scr_ext_root, z_collar1),
+        (r_od, z_collar1),    # Full OD wrench-flat body (short hex to shoulder)
+        (r_od, z_act0),
         (r_th_ext_root, z_act0),
-        (r_th_ext_root, 92.0),
+        (r_th_ext_root, z_inlet_gr0),
     ]
-    # Groove long enough for 2 mm CS on the flat floor (below 45-deg print lip).
-    z_inlet_gr0, z_inlet_gr1 = 92.0, 95.8
     inlet_pts += printable_ext_oring_groove(12.90, 11.30, z_inlet_gr0, z_inlet_gr1)
     z_inlet_oring = gland_flat_center(z_inlet_gr0, z_inlet_gr1, 12.90, 11.30)
-    # Open ball chamber + through-hole for Ø2 mm press-fit stop pin (same lift as CV2).
-    z_cv1_ball = 57.5                    # closed ball center (on seat O-ring)
-    z_cv1_pin = z_cv1_ball + ball_r + ball_lift  # 63.175
     inlet_pts += [
-        (12.90, z_inlet_spigot_top),  # Clears bobbin ledge cone; still above O-ring land
+        (12.90, z_inlet_spigot_top),
         (10.00, z_inlet_spigot_top),  # 20.0 mm ID → liner
-        (10.00, 70.0),
+        (10.00, z_bore0),
         # 45 deg cone from 20 mm bore down into open ball chamber
-        (4.20, 70.0 - (10.00 - 4.20)),   # Z = 64.2
-        (4.20, 56.0),
-        (3.40, 55.0),        # O-ring seat pocket (same as CV2)
-        (3.40, 53.5),
-        (2.40, 53.5),
+        (4.20, z_bore0 - (10.00 - 4.20)),
+        (4.20, z_cv1_seat + 1.0),
+        (3.40, z_cv1_seat + 0.5),
+        (3.40, z_cv1_seat - 0.5),
+        (2.40, z_cv1_seat - 0.5),
     ]
     inlet_housing = make_revolved_profile(inlet_pts)
-    inlet_housing = cut_wrench_flats(inlet_housing, 31.0, 53.0, 27.0)
+    inlet_housing = cut_wrench_flats(inlet_housing, 31.0, z_collar1 + 1.0, max(z_act0 - z_collar1 - 2.0, 8.0))
     inlet_housing = cut_cross_pin_hole(inlet_housing, z_cv1_pin, pin_hole_r)
     section_bodies["Inlet_CheckValve_Housing"] = inlet_housing.copy()
 
-    th_inlet_top = make_thread_rings(r_th_ext_root, r_th_ext_crest, 82.0, 9.5, P["th_pitch"], external=True)
-    th_inlet_bot = make_thread_rings(r_scr_ext_root, r_scr_ext_crest, 40.5, 9.8, P["th_pitch"], external=True)
+    th_inlet_top = make_thread_rings(r_th_ext_root, r_th_ext_crest, z_act0, 9.5, P["th_pitch"], external=True)
+    th_inlet_bot = make_thread_rings(r_scr_ext_root, r_scr_ext_crest, z_inlet_bot + 0.5, 9.8, P["th_pitch"], external=True)
     section_threads["Inlet_CheckValve_Housing"] = [
-        make_thread_rings(r_th_ext_root, r_th_ext_crest, 82.0, 9.5, P["th_pitch"],
+        make_thread_rings(r_th_ext_root, r_th_ext_crest, z_act0, 9.5, P["th_pitch"],
                           external=True, **_HEMI),
-        make_thread_rings(r_scr_ext_root, r_scr_ext_crest, 40.5, 9.8, P["th_pitch"],
+        make_thread_rings(r_scr_ext_root, r_scr_ext_crest, z_inlet_bot + 0.5, 9.8, P["th_pitch"],
                           external=True, **_HEMI),
     ]
     if th_inlet_top:
@@ -733,7 +733,7 @@ def build_model(doc_name="SandWellPump", save_path=None):
     add_part(doc, g_bot, "Inlet_Housing_ORing",
              make_gland_oring(r_oring_bore, 11.30, z_inlet_oring, cs=2.0, flat_half=0.80),
              C_VITON, label="COTS ~24x2mm Viton Housing Seal O-Ring (in gland)")
-    add_part(doc, g_bot, "CV1_Seat_ORing", make_oring(2.90, 0.70, 54.3), C_VITON,
+    add_part(doc, g_bot, "CV1_Seat_ORing", make_oring(2.90, 0.70, z_cv1_seat), C_VITON,
              label="COTS ~6x1.5mm Viton O-Ring Seat (CV1)")
     add_part(doc, g_bot, "CV1_Viton_Ball_6_35mm", Part.makeSphere(ball_r, App.Vector(0, 0, z_cv1_ball)), C_VITON,
              label="COTS 1/4 in (6.35mm) Viton Ball (CV1)")
@@ -741,13 +741,13 @@ def build_model(doc_name="SandWellPump", save_path=None):
              make_cross_pin(z_cv1_pin, 34.9, pin_r), C_SS316,
              label="COTS Ø2x34.9mm 316 SS Press-Fit Ball-Stop Pin (CV1)")
 
-    # 3D-printed Screw-On Sand Strainer Basket.
-    # Collar-down (upside-down) or nose-down both OK — openings are capsules, not rectangles.
+    # 3D-printed Screw-On Sand Strainer Basket (collar mates raised inlet threads).
+    # Collar-down or nose-down OK — openings are capsules, not rectangles.
     collar_pts = [
-        (r_scr_in_root, 40.0),
-        (r_od, 40.0),
-        (r_od, 51.0),
-        (r_scr_in_root, 51.0),
+        (r_scr_in_root, z_inlet_bot),
+        (r_od, z_inlet_bot),
+        (r_od, z_collar1),
+        (r_scr_in_root, z_collar1),
     ]
     screen_frame = make_revolved_profile(collar_pts)
     nose_pts = [
@@ -762,11 +762,13 @@ def build_model(doc_name="SandWellPump", save_path=None):
     ]
     screen_frame = screen_frame.fuse(make_revolved_profile(nose_pts))
 
-    # Continuous screen shell Z=14..40 with 6 capsule intake slots (rounded both ends)
-    screen_shell = make_tube(16.8, 13.8, 14.0, 26.0)
+    # Screen shell up to inlet collar; 6 capsule intake slots
+    z_shell0 = 14.0
+    z_shell1 = z_inlet_bot
+    screen_shell = make_tube(16.8, 13.8, z_shell0, z_shell1 - z_shell0)
     slot_w = 7.0
-    slot_h = 18.0
-    slot_z0 = 16.0
+    slot_h = min(18.0, (z_shell1 - z_shell0) - 6.0)
+    slot_z0 = z_shell0 + 2.0
     for k in range(6):
         slot = make_capsule_slot_cutter(slot_w, slot_h, 22.0, slot_z0)
         slot.rotate(App.Vector(0, 0, 0), App.Vector(0, 0, 1), k * 60.0)
@@ -774,10 +776,10 @@ def build_model(doc_name="SandWellPump", save_path=None):
     screen_frame = screen_frame.fuse(screen_shell)
     section_bodies["Sand_Strainer_Basket"] = screen_frame.copy()
 
-    th_scr_in = make_thread_rings(r_scr_in_root, r_scr_in_crest, 40.5, 9.8, P["th_pitch"],
+    th_scr_in = make_thread_rings(r_scr_in_root, r_scr_in_crest, z_inlet_bot + 0.5, 9.8, P["th_pitch"],
                                   external=False, phase_offset=0.5 * P["th_pitch"])
     section_threads["Sand_Strainer_Basket"] = [
-        make_thread_rings(r_scr_in_root, r_scr_in_crest, 40.5, 9.8, P["th_pitch"],
+        make_thread_rings(r_scr_in_root, r_scr_in_crest, z_inlet_bot + 0.5, 9.8, P["th_pitch"],
                           external=False, phase_offset=0.5 * P["th_pitch"], **_HEMI),
     ]
     if th_scr_in:
@@ -785,63 +787,74 @@ def build_model(doc_name="SandWellPump", save_path=None):
 
     add_part(doc, g_scr, "Sand_Strainer_Basket", screen_frame, C_PRINT_PETG,
              label="3D-Printed Screw-On Sand Strainer Basket")
-    add_part(doc, g_scr, "Sand_Screen_100Mesh_SS", make_tube(17.1, 16.6, 14.5, 26.0), C_MESH, transparency=45,
+    add_part(doc, g_scr, "Sand_Screen_100Mesh_SS",
+             make_tube(17.1, 16.6, 14.5, z_inlet_bot - 15.0), C_MESH, transparency=45,
              label="COTS 100-Mesh 316 SS Wire Cloth Sleeve")
 
     # ==========================================================================
-    # 01. TOP CAP — screws directly onto actuator (no in-pump damper)
+    # 01. TOP CAP — short collar + 2-barb 1/2" PEX (no in-pump damper)
     # Print standing on Z: spigot/threads on bed, PEX barb up. 45-deg lips, no support.
-    # Spigot stops at Z=229 (1 mm above liner at Z=228). Shoulder at Z=246.
     # ==========================================================================
+    z_cap0 = z_lin1 + 1.0                             # open bore just above liner
+    z_cap_collar = z_act1 + 7.0                       # short OD band (was +12)
+    z_cap_cone1 = z_cap_collar + (r_od - 8.0)         # 45° to barb stem
+    # 2-barb PEX stem (dropped the third crest)
+    z_barb0 = z_cap_cone1 + (8.0 - 5.30)
+    z_crest1 = z_barb0 + 1.4
+    z_valley1 = z_crest1 + 2.5
+    z_crest2 = z_valley1 + 2.0
+    z_cap_tip = z_crest2 + 3.5
     cap_pts = [
-        (5.10, 229.0),       # Open bore above liner / bumper
-        (12.90, 229.0),      # O-ring spigot matching 26.0 mm bobbin bore
+        (5.10, z_cap0),
+        (12.90, z_cap0),      # O-ring spigot matching 26.0 mm bobbin bore
     ]
-    # Groove when printing spigot-down: "upper" lip in part coords is toward barb (higher Z)
-    z_cap_gr0, z_cap_gr1 = 230.2, 233.0
+    z_cap_gr0, z_cap_gr1 = z_cap0 + 1.2, z_cap0 + 4.0
     cap_pts += printable_ext_oring_groove(12.90, 11.30, z_cap_gr0, z_cap_gr1)
     z_cap_oring = gland_flat_center(z_cap_gr0, z_cap_gr1, 12.90, 11.30)
     cap_pts += [
-        (12.90, 234.5),
-        (r_th_ext_root, 234.5),
+        (12.90, z_cap0 + 5.5),
+        (r_th_ext_root, z_cap0 + 5.5),
         (r_th_ext_root, z_act1),
-        (r_od, z_act1),      # Shoulder against steel flux shell
-        (r_od, 258.0),
-        # 45 deg cone from body OD to barb stem (no horizontal collar ceiling)
-        (8.0, 258.0 + (r_od - 8.0)),            # Z ≈ 267.5
-        (5.30, 258.0 + (r_od - 8.0) + (8.0 - 5.30)),  # Z ≈ 270.2 first valley
-        (6.05, 271.6),       # crest (12.1 mm OD for 1/2" PEX)
-        (6.05, 272.6),
-        (5.30, 274.1),       # valley flanks Δr=0.75 / Δz=1.5 ≈ 27 deg from vertical
-        (6.05, 276.1),
-        (6.05, 277.1),
-        (5.30, 278.6),
-        (5.95, 280.6),
-        (5.95, 281.6),
-        (5.45, 284.5),
-        (4.60, 284.5),       # 9.2 mm bore (ASTM F1807 1/2" PEX ID)
-        (4.60, 248.0),
-        (5.10, 240.0),
+        (r_od, z_act1),       # Shoulder against steel flux shell
+        (r_od, z_cap_collar),
+        (8.0, z_cap_cone1),
+        (5.30, z_barb0),
+        (6.05, z_crest1),     # crest 1 (12.1 mm OD for 1/2" PEX)
+        (6.05, z_crest1 + 1.0),
+        (5.30, z_valley1),
+        (6.05, z_crest2),     # crest 2
+        (6.05, z_crest2 + 1.0),
+        (5.45, z_cap_tip),
+        (4.60, z_cap_tip),    # 9.2 mm bore (ASTM F1807 1/2" PEX ID)
+        (4.60, z_act1 + 2.0),
+        (5.10, z_cap0 + 11.0),
     ]
     top_cap = make_revolved_profile(cap_pts)
-    top_cap = cut_wrench_flats(top_cap, 31.0, 246.5, 12.0)
+    top_cap = cut_wrench_flats(top_cap, 31.0, z_act1 + 0.5, 6.0)
 
     # Cable exit notch on +X rim so 2-wire exits into well annulus beside PEX
-    cap_wire_notch = Part.makeBox(P["cable_slot_d"] + 2.0, P["cable_slot_w"], 14.0,
-                                  App.Vector(r_od - P["cable_slot_d"], -P["cable_slot_w"] / 2.0, 245.5))
+    cap_wire_notch = Part.makeBox(P["cable_slot_d"] + 2.0, P["cable_slot_w"], 8.0,
+                                  App.Vector(r_od - P["cable_slot_d"], -P["cable_slot_w"] / 2.0, z_act1 - 0.5))
     top_cap = top_cap.cut(cap_wire_notch)
 
-    # Integral safety-cord lanyard lug on -X side
-    lug = Part.makeBox(6.0, 5.0, 12.0, App.Vector(-15.0, -2.5, 258.0))
-    lug_cyl = Part.makeCylinder(3.0, 5.0, App.Vector(-12.0, -2.5, 270.0), App.Vector(0, 1, 0))
-    lug = lug.fuse(lug_cyl)
-    lug_hole = Part.makeCylinder(2.2, 8.0, App.Vector(-12.0, -4.0, 268.0), App.Vector(0, 1, 0))
-    top_cap = top_cap.fuse(lug.cut(lug_hole))
+    # Chordal lanyard eye in the short OD collar: breaks out on ±Y, stays inside OD.
+    eye_r_hole = 2.5                     # Ø5 cord hole
+    eye_wall_out = 3.0                   # radial meat between hole and pump OD
+    eye_x = -(r_od - eye_r_hole - eye_wall_out)
+    eye_z = z_act1 + 3.5                 # centered in short collar
+    chord_half = math.sqrt(max(r_od * r_od - eye_x * eye_x, 1.0))
+    hole_len = 2.0 * chord_half + 6.0
+    lug_hole = Part.makeCylinder(
+        eye_r_hole, hole_len,
+        App.Vector(eye_x, -hole_len / 2.0, eye_z),
+        App.Vector(0, 1, 0),
+    )
+    top_cap = top_cap.cut(lug_hole)
     section_bodies["Top_Cap_Integral_PEX_Barb"] = top_cap.copy()
 
-    th_cap = make_thread_rings(r_th_ext_root, r_th_ext_crest, 235.0, 10.5, P["th_pitch"], external=True)
+    th_cap = make_thread_rings(r_th_ext_root, r_th_ext_crest, z_act1 - 11.0, 10.5, P["th_pitch"], external=True)
     section_threads["Top_Cap_Integral_PEX_Barb"] = [
-        make_thread_rings(r_th_ext_root, r_th_ext_crest, 235.0, 10.5, P["th_pitch"],
+        make_thread_rings(r_th_ext_root, r_th_ext_crest, z_act1 - 11.0, 10.5, P["th_pitch"],
                           external=True, **_HEMI),
     ]
     if th_cap:
@@ -854,12 +867,11 @@ def build_model(doc_name="SandWellPump", save_path=None):
              C_VITON, label="COTS Viton Top Cap Seal O-Ring")
 
     # COTS flat 2-wire cable exits actuator rim notch into well annulus beside PEX
-    # (uses ~2 mm of the 2.98 mm radial clearance; stays inside 1.610" Sch 40 ID)
     c_x = r_od + 0.9
     c_len = 55.0
-    c_left = Part.makeCylinder(1.1, c_len, App.Vector(c_x, -1.3, 240.0))
-    c_right = Part.makeCylinder(1.1, c_len, App.Vector(c_x, 1.3, 240.0))
-    c_web = Part.makeBox(2.2, 2.6, c_len, App.Vector(c_x - 1.1, -1.3, 240.0))
+    c_left = Part.makeCylinder(1.1, c_len, App.Vector(c_x, -1.3, z_act1 - 6.0))
+    c_right = Part.makeCylinder(1.1, c_len, App.Vector(c_x, 1.3, z_act1 - 6.0))
+    c_web = Part.makeBox(2.2, 2.6, c_len, App.Vector(c_x - 1.1, -1.3, z_act1 - 6.0))
     cable = c_web.fuse(c_left).fuse(c_right)
     add_part(doc, g_act, "Submersible_Cable_14_2", cable, C_CABLE,
              label="COTS Flat 2-Wire Submersible Cable (Well Annulus Run)")
