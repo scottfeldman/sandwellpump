@@ -34,20 +34,19 @@ P = {
     "coil_len": 50.0,
     "coil_divider_h": 4.0,
 
-    # Plunger geometry (non-contact sleeve in 20 mm liner bore)
-    # Apex 15x10x5 mm N48 rings (10-pack = 5 lower + 5 upper). Slip on Ø10 tube (not press).
-    "sleeve_od": 16.00,       # COTS 16 x 0.5 mm 316 SS hermetic sleeve
-    "sleeve_id": 15.00,
+    # Plunger: printed magnet can (outer wall + flow tube) glued onto lower head.
+    # One Hercules MUU-14X20X4.8 low on the piston (no grit wiper); clearance OD elsewhere.
+    # Apex 15x10x5 N48 rings (5+5) slip onto the tube inside the can (not press-fit).
+    "piston_od": 19.60,       # 0.20 mm radial clearance in Ø20 liner (non-seal lands)
+    "magnet_can_id": 15.40,   # clearance over Ø15 magnets
     "magnet_od": 15.00,       # Apex 15 x 10 x 5 mm N48 ring magnets
-    "magnet_id": 10.00,       # as-bought ID; tube OD below is turned for slip
+    "magnet_id": 10.00,       # as-bought ID; tube OD below is for slip
     "magnet_h": 5.0,
     "magnet_count_per_side": 5,
     "magnet_stack_h": 25.0,   # 5 x 5 mm
-    "pole_shoe_h": 10.0,      # 1018 steel radial flux concentrator (shortened for bumper clearance)
-    # Buy COTS 10x1 mm 316 tube, turn/polish OD to 9.80 over magnet+pole length
-    # (~0.20 mm diametral clearance in Ø10 magnet/pole bores — slide on by hand).
-    "flow_tube_od": 9.80,
-    "flow_tube_id": 7.80,     # keep ~1.0 mm wall after turn
+    "pole_shoe_h": 10.0,      # 1018 steel radial flux concentrator
+    "flow_tube_od": 9.80,     # slip in Ø10 magnet/pole IDs
+    "flow_tube_id": 7.80,     # ~1.0 mm PETG wall
     "stroke": 38.0,           # 1.50" stroke (~5.8 Hz for 1 GPM)
 
     # Axial Z layout (mm, Z=0 at nose tip of bottom sand strainer)
@@ -296,11 +295,30 @@ def section_half_shape(shape, cut_box):
     """Solid half-cut for Section_Cutaway (Y>=0 kept)."""
     src = shape.Solids[0] if getattr(shape, "Solids", None) and shape.Solids else shape
     half = src.cut(cut_box)
-    if (half is not None and not half.isNull() and half.isValid()
-            and len(half.Solids) > 0
-            and abs(half.Volume) > max(1.0, 0.05 * abs(src.Volume))
-            and half.BoundBox.YMin > -1.0):
-        return half
+    # Boolean may return a compound; pick the kept (+Y) solid if needed
+    if half is not None and not half.isNull():
+        cands = list(half.Solids) if getattr(half, "Solids", None) and half.Solids else [half]
+        cands = [s for s in cands if s is not None and not s.isNull()
+                 and abs(s.Volume) > max(1.0, 0.05 * abs(src.Volume))
+                 and s.BoundBox.YMin > -1.0]
+        if len(cands) == 1:
+            return cands[0]
+        if len(cands) > 1:
+            cands.sort(key=lambda s: s.Volume, reverse=True)
+            return cands[0]
+    # Fallback: intersect with a +Y half-box (helps thin shells when cut fails)
+    keep_box = Part.makeBox(120.0, 80.0, 500.0, App.Vector(-60.0, -0.02, -50.0))
+    try:
+        common = src.common(keep_box)
+        if (common is not None and not common.isNull()
+                and abs(common.Volume) > max(1.0, 0.05 * abs(src.Volume))
+                and abs(common.Volume) < 0.95 * abs(src.Volume)
+                and common.BoundBox.YMin > -1.0):
+            if getattr(common, "Solids", None) and common.Solids:
+                return common.Solids[0]
+            return common
+    except Exception:
+        pass
     # Last resort: keep uncut rather than a wireframe tessellation
     return src.copy()
 
@@ -390,8 +408,7 @@ def build_model(doc_name="SandWellPump", save_path=None):
     C_COPPER_A = (0.82, 0.45, 0.18)        # Coil A (+)
     C_COPPER_B = (0.68, 0.34, 0.13)        # Coil B (-)
     C_MAGNET = (0.86, 0.87, 0.90)          # N48 nickel-plated ring magnets
-    C_PTFE = (0.96, 0.96, 0.96)            # PTFE U-cup seal & wear band
-    C_WIPER = (0.12, 0.62, 0.56)           # Polyurethane grit wiper
+    C_URETHANE = (0.86, 0.70, 0.22)        # Hercules MUU urethane U-seal
     C_VITON = (0.14, 0.14, 0.16)           # Viton O-rings, balls, bumpers
     C_CABLE = (0.92, 0.45, 0.08)           # 14/2 submersible pump cable
     C_MESH = (0.64, 0.68, 0.72)            # 100-mesh 316 SS wire cloth
@@ -523,116 +540,112 @@ def build_model(doc_name="SandWellPump", save_path=None):
     add_part(doc, g_act, "Bumper_Upper_Viton", bumper_top, C_VITON, label="COTS Viton Upper Stroke Bumper")
 
     # ==========================================================================
-    # 03. PLUNGER ASSEMBLY (mid-stroke Z ≈ 121..206.5, 38 mm stroke → BDC≈102, TDC≈225.5)
-    # Pole shoe centered on coil divider (Z=171.5). 5+5×15x10x5 magnets; pole shortened
-    # to 10 mm so TDC still lands in the upper Viton bumper (not the liner ledge).
+    # 03. PLUNGER ASSEMBLY (mid-stroke Z ≈ 121..205.5, 38 mm stroke → BDC≈102, TDC≈225.5)
+    # Printed magnet can slips into head sockets (glue); deck traps magnet stack.
+    # One low MUU (no grit wiper); clearance OD elsewhere. No SS sleeve / wear band.
+    # Pole shoe centered on coil divider (Z=171.5).
     # ==========================================================================
     z_p0 = 121.0
     z_pole0 = 171.5 - P["pole_shoe_h"] / 2.0          # 166.5
-    z_mag_bot0 = z_pole0 - P["magnet_stack_h"]        # 141.5
+    z_mag_bot0 = z_pole0 - P["magnet_stack_h"]        # 141.5 — magnet seat floor in head
     z_mag_top0 = z_pole0 + P["pole_shoe_h"]           # 176.5
     z_mag_top1 = z_mag_top0 + P["magnet_stack_h"]     # 201.5
-    z_gcap0 = z_mag_top1                              # guide sits on upper magnet face
-    z_gcap1 = z_gcap0 + 5.0                           # 206.5
-    r_slv = P["sleeve_od"] / 2.0                      # 8.00
+    r_pis = P["piston_od"] / 2.0                      # 9.80 (Ø19.60 clearance land)
+    r_can_id = P["magnet_can_id"] / 2.0               # 7.70 (Ø15.40)
     r_mag = P["magnet_od"] / 2.0                      # 7.50
+    r_tube = P["flow_tube_od"] / 2.0                  # 4.90
+    r_tube_id = P["flow_tube_id"] / 2.0               # 3.90
+    r_mag_id = P["magnet_id"] / 2.0                   # 5.00
+    n_mag = int(P["magnet_count_per_side"])
+    mag_h = P["magnet_h"]
+    can_top_t = 2.0                                   # top deck thickness
+    socket_d = 4.0                                    # can walls slip into head
+    r_insert = r_pis - 0.15                           # necked can OD in socket (glue slip)
+    r_tube_sock = r_tube + 0.08                       # head bore around tube OD
+    z_seat = z_mag_bot0                               # magnet floor / socket bottom
+    z_rim = z_seat + socket_d                         # 145.5 — head rim / can steps to full OD
+    # Deck underside traps stack (was +2 mm gap); tiny print clearance only
+    z_deck = z_mag_top1 + 0.20                        # 201.7
+    z_can_top = z_deck + can_top_t                    # 203.7
 
-    # CV2 ball / pin / U-cup stack — pin Z must stay clear of the U-cup groove.
+    # CV2 + single low MUU: seal in former wiper zone; pin above the groove.
     ball_r = 3.175
     ball_lift = 2.5
     pin_r = 1.00                        # COTS Ø2.0 mm 316 SS dowel
     pin_hole_r = 0.92                   # printed undersize for PETG press-fit
-    z_cv2_ball = 128.0
-    z_cv2_pin = z_cv2_ball + ball_r + ball_lift       # 133.675
-    z_ucup0 = z_cv2_pin + pin_r + 0.6                 # 135.275 — U-cup above pin
-    z_ucup1 = z_ucup0 + 4.5                           # 139.775
-    z_sleeve_bot = z_ucup1 + 0.25                     # sleeve shoulder above U-cup
-    z_sleeve_len = (z_mag_top1 + 2.0) - z_sleeve_bot
-    z_tube_seat = min(z_mag_bot0 - 1.5, z_sleeve_bot + 0.1)
+    # Hercules MUU-14X20X4.8: groove Ø14.00 × width 5.30 in Ø20 bore
+    z_ucup0 = z_p0 + 2.0                              # 123.0 — short lead-in above tip
+    z_ucup1 = z_ucup0 + 5.30                          # 128.3
+    z_cv2_ball = 126.5                                # closed on seat, inside head
+    z_cv2_pin = z_cv2_ball + ball_r + ball_lift       # 132.175 — above MUU, ~2.5 mm lift
 
-    # Flow tube: COTS 10x1 → turn OD to 9.80 so Ø10 magnets/pole slide on (not press).
-    z_tube0 = z_tube_seat
-    z_tube1 = z_gcap0 + 1.5
-    inner_flow_tube = make_tube(
-        P["flow_tube_od"] / 2.0, P["flow_tube_id"] / 2.0, z_tube0, z_tube1 - z_tube0)
-    add_part(doc, g_plg, "SS316_Inner_Flow_Tube", inner_flow_tube, C_SS316,
-             label="COTS 10x1mm 316 SS Tube turned Ø9.80 (slip in Ø10 magnets)")
+    # Individual Apex 15x10x5 N48 rings (10-pack). Alternate shade so rings read separately.
+    C_MAGNET_B = (0.72, 0.74, 0.78)
+    for i in range(n_mag):
+        z_i = z_mag_bot0 + i * mag_h
+        rgb = C_MAGNET if (i % 2 == 0) else C_MAGNET_B
+        add_part(doc, g_plg, "Magnet_Lower_%d" % (i + 1),
+                 make_tube(r_mag, r_mag_id, z_i, mag_h), rgb,
+                 label="COTS 15x10x5mm N48 Ring (lower %d/%d, S-dn/N-up)" % (i + 1, n_mag))
+    for i in range(n_mag):
+        z_i = z_mag_top0 + i * mag_h
+        rgb = C_MAGNET if (i % 2 == 0) else C_MAGNET_B
+        add_part(doc, g_plg, "Magnet_Upper_%d" % (i + 1),
+                 make_tube(r_mag, r_mag_id, z_i, mag_h), rgb,
+                 label="COTS 15x10x5mm N48 Ring (upper %d/%d, N-dn/S-up)" % (i + 1, n_mag))
 
-    # Apex 15x10x5 mm N48 rings — 5 lower + 5 upper (one 10-pack), opposing N-to-N
-    mag_bot = make_tube(r_mag, P["magnet_id"] / 2.0, z_mag_bot0, P["magnet_stack_h"])
-    mag_top = make_tube(r_mag, P["magnet_id"] / 2.0, z_mag_top0, P["magnet_stack_h"])
-    add_part(doc, g_plg, "Magnet_Lower_N52_Stack", mag_bot, C_MAGNET,
-             label="COTS 5x 15x10x5mm N48 Ring Magnets (S-dn/N-up)")
-    add_part(doc, g_plg, "Magnet_Upper_N52_Stack", mag_top, C_MAGNET,
-             label="COTS 5x 15x10x5mm N48 Ring Magnets (N-dn/S-up)")
-
-    pole_shoe = make_tube(r_mag, P["magnet_id"] / 2.0, z_pole0, P["pole_shoe_h"])
+    pole_shoe = make_tube(r_mag, r_mag_id, z_pole0, P["pole_shoe_h"])
     add_part(doc, g_plg, "Center_Steel_Pole_Shoe", pole_shoe, C_STEEL,
              label="1018 Steel Radial Flux Pole Shoe (15x10x10mm)")
 
-    mag_sleeve = make_tube(r_slv, P["sleeve_id"] / 2.0, z_sleeve_bot, z_sleeve_len)
-    add_part(doc, g_plg, "SS316_Magnet_Sleeve", mag_sleeve, C_SS316, transparency=20,
-             label="COTS 16x0.5mm 316 SS Hermetic Magnet Sleeve")
-
-    # 3D-printed Lower Piston Head with CV2.
-    # Open ~8.4 mm ball chamber; Ø2 mm SS dowel pressed through a side hole stops
-    # the ball at full lift without blanking the flow path (unlike a retainer sleeve).
+    # 3D-printed Lower Piston Head: CV2 + low MUU + slip-in sockets for magnet can.
+    # Can outer wall + flow tube glue into 4 mm deep sockets; magnets seat on z_seat floor.
+    z_seat_oring = z_p0 + 2.5                         # 123.5
     piston_pts = [
-        (2.40, 121.0),       # Seat orifice ~4.8 mm ID (< ball)
-        (9.50, 121.0),
-        (9.75, 121.8),
-        (9.75, 123.5),       # Wiper groove bottom
-        (7.20, 123.5),
-        (7.20, 127.5),       # Wiper groove top
-        (9.75, 127.5),
-        (9.75, z_ucup0),     # Solid OD through pin Z (no groove here)
-        (7.00, z_ucup0),     # PTFE U-cup groove bottom (above pin)
+        (2.40, z_p0),        # Seat orifice ~4.8 mm ID (< ball)
+        (9.50, z_p0),
+        (r_pis, z_p0 + 0.8),
+        (r_pis, z_ucup0),    # Lead-in land
+        (7.00, z_ucup0),     # MUU groove floor Ø14
         (7.00, z_ucup1),
-        (9.75, z_ucup1),
-        (9.75, z_sleeve_bot),            # Shoulder supporting 16 mm SS sleeve
-        (r_slv, z_sleeve_bot),
-        (r_mag, z_mag_bot0),             # Magnet bottom seat face
-        (5.00, z_mag_bot0),              # Socket for Ø9.80 flow tube (~0.2 mm diametral)
-        (5.00, z_tube_seat),
-        (4.20, z_tube_seat),             # Open chamber — flow past pin
-        (4.20, 126.0),                   # Ball chamber (~8.4 mm ID)
-        (3.40, 125.0),                   # O-ring seat pocket
-        (3.40, 123.5),
-        (2.40, 123.5),
+        (r_pis, z_ucup1),
+        (r_pis, z_rim),      # OD up to rim (outer lip of can socket)
+        (r_insert, z_rim),   # into outer-wall annular socket
+        (r_insert, z_seat),
+        (r_can_id, z_seat),  # magnet seat floor (outer)
+        (r_tube_sock, z_seat),
+        (r_tube_sock, z_rim),  # tube socket wall
+        (r_tube_id, z_rim),
+        (r_tube_id, z_ucup1 + 2.0),
+        (4.20, z_ucup1 + 2.0),
+        (4.20, z_seat_oring + 1.5),  # Ball chamber (~8.4 mm ID)
+        (3.40, z_seat_oring + 0.5),  # O-ring seat pocket
+        (3.40, z_seat_oring - 0.5),
+        (2.40, z_seat_oring - 0.5),
     ]
     piston_head = make_revolved_profile(piston_pts)
     piston_head = cut_cross_pin_hole(piston_head, z_cv2_pin, pin_hole_r)
     add_part(doc, g_plg, "Plunger_Lower_Piston_Head", piston_head, C_PRINT_PETG,
-             label="3D-Printed Piston Head (1/4 in CV2 Ball)")
+             label="3D-Printed Piston Head (CV2 + MUU + can glue sockets)")
 
-    # COTS 20 x 14 x 4.5 mm PTFE U-Cup Seal (lip facing UP toward discharge pressure)
+    # Hercules MUU-14X20X4.8 — sole pressure seal, low on piston. Symmetrical → either way up.
+    z_seal0 = z_ucup0 + (5.30 - 4.8) / 2.0             # 0.25 mm axial float each side
+    z_seal1 = z_seal0 + 4.8
     ucup_pts = [
-        (7.05, z_ucup0 + 0.2),
-        (9.95, z_ucup0 + 0.2),
-        (10.00, z_ucup1 - 0.2),
-        (9.15, z_ucup1 - 0.2),
-        (8.90, z_ucup0 + 1.6),
-        (8.10, z_ucup0 + 1.6),
-        (7.85, z_ucup1 - 0.4),
-        (7.05, z_ucup1 - 0.4),
+        (7.05, z_seal0 + 0.25),
+        (9.95, z_seal0 + 0.25),
+        (10.00, z_seal1 - 0.25),
+        (9.15, z_seal1 - 0.25),          # OD lip
+        (8.95, z_seal0 + 2.0),
+        (8.05, z_seal0 + 2.0),           # heel
+        (7.85, z_seal1 - 0.25),
+        (7.05, z_seal1 - 0.25),          # ID lip
     ]
-    add_part(doc, g_plg, "PTFE_UCup_Seal_20mm", make_revolved_profile(ucup_pts), C_PTFE,
-             label="COTS 20x14x4.5mm PTFE U-Cup Seal (Lip Up)")
+    add_part(doc, g_plg, "Urethane_UCup_Seal_MUU_14x20x4_8", make_revolved_profile(ucup_pts),
+             C_URETHANE, label="Hercules MUU-14X20X4.8 Urethane Symmetrical U-Seal")
 
-    # COTS 20 mm Downward-Angled Grit Wiper Ring
-    wiper_pts = [
-        (7.25, 127.3),
-        (9.65, 127.3),
-        (10.00, 123.4),
-        (9.20, 123.4),
-        (8.80, 124.3),
-        (7.25, 124.3),
-    ]
-    add_part(doc, g_plg, "Grit_Wiper_Ring_20mm", make_revolved_profile(wiper_pts), C_WIPER,
-             label="COTS 20mm Polyurethane Grit Wiper (Lip Down)")
-
-    # CV2: drop ball in from above, then press Ø2 mm pin through from the side
-    add_part(doc, g_plg, "CV2_Seat_ORing", make_oring(2.90, 0.70, 124.3), C_VITON,
+    # CV2: drop ball in from above, then press Ø2 mm pin through from the side (above MUU)
+    add_part(doc, g_plg, "CV2_Seat_ORing", make_oring(2.90, 0.70, z_seat_oring), C_VITON,
              label="COTS ~6x1.5mm Viton O-Ring Seat (CV2)")
     add_part(doc, g_plg, "CV2_Viton_Ball_6_35mm", Part.makeSphere(ball_r, App.Vector(0, 0, z_cv2_ball)), C_VITON,
              label="COTS 1/4 in (6.35mm) Viton Ball (CV2)")
@@ -640,26 +653,26 @@ def build_model(doc_name="SandWellPump", save_path=None):
              make_cross_pin(z_cv2_pin, 19.5, pin_r), C_SS316,
              label="COTS Ø2x19.5mm 316 SS Press-Fit Ball-Stop Pin (CV2)")
 
-    # 3D-printed Upper Plunger Guide Cap + COTS 20 mm PTFE wear band
-    gcap_pts = [
-        (5.00, z_gcap0),
-        (r_mag, z_gcap0),
-        (r_slv, z_gcap0 + 1.5),
-        (9.75, z_gcap0 + 1.5),
-        (9.75, z_gcap0 + 2.0),
-        (8.00, z_gcap0 + 2.0),
-        (8.00, z_gcap1 - 1.2),
-        (9.75, z_gcap1 - 1.2),
-        (9.75, z_gcap1),
-        (4.00, z_gcap1),
-        (4.00, z_gcap0 + 2.5),
-        (5.00, z_gcap0 + 2.5),
+    # Printed magnet can: outer wall + flow tube slip 4 mm into head sockets, then full OD.
+    # Deck underside at stack top traps magnets/shoe. Glue the socket lands.
+    # Assembly: load magnets onto tube → slip can into head sockets → glue.
+    z_can0 = z_seat + 0.05                            # hairline above seat floor
+    can_pts = [
+        (r_tube_id, z_can0),
+        (r_tube, z_can0),                            # tube into head tube-socket
+        (r_tube, z_deck),                            # tube up to deck underside
+        (r_can_id, z_deck),                          # traps magnet stack
+        (r_can_id, z_can0),                          # outer-wall ID
+        (r_insert, z_can0),                          # necked OD in socket
+        (r_insert, z_rim),
+        (r_pis, z_rim),                              # step out flush with head OD
+        (r_pis, z_can_top),
+        (r_tube_id, z_can_top),                      # top deck to bore
+        (r_tube_id, z_can0),
     ]
-    add_part(doc, g_plg, "Plunger_Upper_Guide_Cap", make_revolved_profile(gcap_pts), C_PRINT_PETG,
-             label="3D-Printed Upper Plunger Guide Cap")
-    add_part(doc, g_plg, "PTFE_Upper_Wear_Band",
-             make_tube(9.96, 8.05, z_gcap0 + 2.1, 2.6), C_PTFE,
-             label="COTS 20x16x2.6mm PTFE Split Wear Band")
+    add_part(doc, g_plg, "Plunger_Magnet_Can", make_revolved_profile(can_pts), C_PRINT_PETG,
+             transparency=25,
+             label="3D-Printed Magnet Can (slip-in glue sockets; traps magnet stack)")
 
     # ==========================================================================
     # 04. INLET CHECK-VALVE HOUSING & SCREW-ON SAND STRAINER (Z = 0..97)
@@ -890,9 +903,9 @@ def build_model(doc_name="SandWellPump", save_path=None):
                 continue
             source_parts.append(o)
             rgb = o.ViewObject.ShapeColor[:3] if (HAS_GUI and getattr(o, "ViewObject", None)) else (0.7, 0.7, 0.7)
-            transp = 0 if o.Name == "SS316_Magnet_Sleeve" else (
-                o.ViewObject.Transparency if (HAS_GUI and getattr(o, "ViewObject", None)) else 0
-            )
+            transp = o.ViewObject.Transparency if (HAS_GUI and getattr(o, "ViewObject", None)) else 0
+            if o.Name == "Plunger_Magnet_Can" and transp == 0:
+                transp = 25
             if o.Name in keep_whole:
                 sec_shape = o.Shape.copy()
             else:

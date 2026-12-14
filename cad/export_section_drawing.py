@@ -15,6 +15,37 @@ OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 JSON_PATH = os.path.join(OUT_DIR, "section_drawing_data.json")
 PDF_PATH = os.path.join(OUT_DIR, "sand_well_pump_section.pdf")
 
+# Fallback RGB when ViewObject colors are unavailable (headless extract)
+RGB = {
+    "Top_Cap_Integral_PEX_Barb": (0.18, 0.48, 0.72),
+    "Top_Cap_ORing": (0.14, 0.14, 0.16),
+    "Outer_Steel_Flux_Shell": (0.36, 0.39, 0.43),
+    "SS316_Cylinder_Liner": (0.76, 0.78, 0.81),
+    "Coil_A_Upper_Plus": (0.82, 0.45, 0.18),
+    "Coil_B_Lower_Minus": (0.68, 0.34, 0.13),
+    "Coil_Bobbin_Threaded_Core": (0.24, 0.56, 0.78),
+    "Bumper_Lower_Viton": (0.14, 0.14, 0.16),
+    "Bumper_Upper_Viton": (0.14, 0.14, 0.16),
+    "Submersible_Cable_14_2": (0.92, 0.45, 0.08),
+    "Center_Steel_Pole_Shoe": (0.36, 0.39, 0.43),
+    "Plunger_Lower_Piston_Head": (0.18, 0.48, 0.72),
+    "Plunger_Magnet_Can": (0.18, 0.48, 0.72),
+    "Urethane_UCup_Seal_MUU_14x20x4_8": (0.86, 0.70, 0.22),
+    "CV2_Seat_ORing": (0.14, 0.14, 0.16),
+    "CV2_Viton_Ball_6_35mm": (0.14, 0.14, 0.16),
+    "CV2_Stop_Pin": (0.76, 0.78, 0.81),
+    "Inlet_CheckValve_Housing": (0.18, 0.48, 0.72),
+    "Inlet_Housing_ORing": (0.14, 0.14, 0.16),
+    "CV1_Seat_ORing": (0.14, 0.14, 0.16),
+    "CV1_Viton_Ball_6_35mm": (0.14, 0.14, 0.16),
+    "CV1_Stop_Pin": (0.76, 0.78, 0.81),
+    "Sand_Strainer_Basket": (0.18, 0.48, 0.72),
+    "Sand_Screen_100Mesh_SS": (0.64, 0.68, 0.72),
+}
+for _i in range(1, 6):
+    RGB["Magnet_Lower_%d" % _i] = (0.86, 0.87, 0.90) if _i % 2 else (0.72, 0.74, 0.78)
+    RGB["Magnet_Upper_%d" % _i] = (0.86, 0.87, 0.90) if _i % 2 else (0.72, 0.74, 0.78)
+
 # Short callout names (balloon legend)
 SHORT = {
     "Top_Cap_Integral_PEX_Barb": "Top cap + 1/2\" PEX barb (PETG)",
@@ -27,19 +58,15 @@ SHORT = {
     "Bumper_Lower_Viton": "Lower Viton stroke bumper",
     "Bumper_Upper_Viton": "Upper Viton stroke bumper",
     "Submersible_Cable_14_2": "14/2 submersible cable",
-    "SS316_Inner_Flow_Tube": "316 SS flow tube (Ø9.80 slip)",
-    "Magnet_Lower_N52_Stack": "Lower N48 magnet stack (5×15×10×5)",
-    "Magnet_Upper_N52_Stack": "Upper N48 magnet stack (5×15×10×5)",
     "Center_Steel_Pole_Shoe": "1018 steel pole shoe (15×10×10)",
-    "SS316_Magnet_Sleeve": "316 SS magnet sleeve (16×0.5)",
     "Plunger_Lower_Piston_Head": "Piston head + CV2 (PETG)",
-    "PTFE_UCup_Seal_20mm": "PTFE U-cup seal",
-    "Grit_Wiper_Ring_20mm": "PU grit wiper",
+    "Plunger_Magnet_Can": "Magnet can wall + flow tube (PETG)",
+    "Urethane_UCup_Seal_MUU_14x20x4_8": "MUU-14×20×4.8 urethane U-seal",
     "CV2_Seat_ORing": "CV2 Viton seat O-ring",
     "CV2_Viton_Ball_6_35mm": "CV2 1/4\" Viton ball",
     "CV2_Stop_Pin": "CV2 Ø2 mm SS ball-stop pin",
-    "Plunger_Upper_Guide_Cap": "Upper plunger guide (PETG)",
-    "PTFE_Upper_Wear_Band": "PTFE upper wear band",
+    **{"Magnet_Lower_%d" % i: "Lower N48 ring %d/5 (15×10×5)" % i for i in range(1, 6)},
+    **{"Magnet_Upper_%d" % i: "Upper N48 ring %d/5 (15×10×5)" % i for i in range(1, 6)},
     "Inlet_CheckValve_Housing": "Inlet CV1 housing (PETG)",
     "Inlet_Housing_ORing": "Inlet housing Viton O-ring",
     "CV1_Seat_ORing": "CV1 Viton seat O-ring",
@@ -61,16 +88,12 @@ PAINT_ORDER = [
     "Coil_A_Upper_Plus",
     "Sand_Screen_100Mesh_SS",
     "Submersible_Cable_14_2",
-    "SS316_Magnet_Sleeve",
-    "Magnet_Lower_N52_Stack",
-    "Magnet_Upper_N52_Stack",
+    "Plunger_Magnet_Can",
     "Center_Steel_Pole_Shoe",
-    "SS316_Inner_Flow_Tube",
+    *[("Magnet_Lower_%d" % i) for i in range(1, 6)],
+    *[("Magnet_Upper_%d" % i) for i in range(1, 6)],
     "Plunger_Lower_Piston_Head",
-    "Plunger_Upper_Guide_Cap",
-    "PTFE_UCup_Seal_20mm",
-    "Grit_Wiper_Ring_20mm",
-    "PTFE_Upper_Wear_Band",
+    "Urethane_UCup_Seal_MUU_14x20x4_8",
     "Bumper_Lower_Viton",
     "Bumper_Upper_Viton",
     "CV2_Stop_Pin",
@@ -166,7 +189,12 @@ def extract_from_freecad():
             if o.Shape is None or o.Shape.isNull():
                 continue
             vo = getattr(o, "ViewObject", None)
-            rgb = list(vo.ShapeColor[:3]) if vo is not None else [0.7, 0.7, 0.7]
+            if o.Name in RGB:
+                rgb = list(RGB[o.Name])
+            elif vo is not None:
+                rgb = list(vo.ShapeColor[:3])
+            else:
+                rgb = [0.7, 0.7, 0.7]
             loops = _wire_xz_loops(o.Shape)
             if not loops:
                 continue
