@@ -1,0 +1,49 @@
+Sand Well Pump — Surface Driver net / wiring checklist
+======================================================
+
+Open surface_driver.kicad_pro in KiCad. Symbols and net labels are placed;
+finish by drawing wires between matching labels (or use the label names below).
+
+Power
+-----
+J1.1  -----------------+------ F1 ------ +12V rail
+J1.2  --------------- GND
++12V -- D1(SMBJ15A) -- GND          (TVS across supply)
++12V -- C1 100uF ---- GND
++12V -- C2 100nF ---- GND
++12V -- U3 pin1 (buck VIN)
+GND  -- U3 pin2
+U3 pin3 (+5V) -- A1 VSYS            (or power Pico from USB only while bringing up)
+A1 3V3 -- local decoupling as needed
+
+H-bridge (U2 DRV8871)
+---------------------
++12V -- U2.VM (pin5)
+GND  -- U2.GND (pins 1/7/EP)
+A1 GP0 (IN1 label) -- U2.IN1 (pin3)
+A1 GP1 (IN2 label) -- U2.IN2 (pin2)
+U2.OUT1 (pin6) -- J2.1 -- D2 TVS to GND
+U2.OUT2 (pin8) -- J2.2 -- D3 TVS to GND
+U2.ILIM (pin4) -- R1 2R0 -- GND
+U2.ILIM ------------- R2 10k -- ISENSE -- R3 10k -- GND
+ISENSE -- A1 GP26 (ADC0)
+
+Controls
+--------
+A1 GP14 (RUN_N) -- SW1 -- GND          (internal pull-up in firmware)
+A1 GP15 (LED) -- D4 LED -- R4 330R -- GND
+
+Firmware pin map (locked)
+-------------------------
+GP0  IN1 PWM upstroke
+GP1  IN2 PWM downstroke
+GP14 RUN (active low)
+GP15 status LED
+GP26 ISENSE
+
+Notes
+-----
+* DRV8871 chop ≈ 6.6V / R_ILIM; R1=2R0 → ~3.3A. Enough for first bring-up;
+  swap to a higher-current PH/EN driver later if needed.
+* Keep 12V motor GND star-pointed at U2 pad; logic GND common.
+* Soft-PWM envelope lives in firmware/pump_driver (TinyGo).

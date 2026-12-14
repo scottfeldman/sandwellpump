@@ -1,0 +1,12 @@
+# Sand well pump — ignore build artifacts / local toolchain
+tools/tinygo/
+.cache/
+**/__pycache__/
+*.pyc
+firmware/pump_driver/pump_driver.uf2
+firmware/pump_driver/*.elf
+electronics/surface_driver/*-backups/
+electronics/surface_driver/_autosave*
+electronics/surface_driver/*.kicad_prl
+cad/*.FCBak
+.DS_Store
