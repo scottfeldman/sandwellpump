@@ -56,10 +56,7 @@ for n in (
     if o:
         set_vis(o, True)
 
-Gui.ActiveDocument = Gui.getDocument(doc.Name)
-Gui.activeDocument().activeView().viewIsometric()
-Gui.SendMsgToActiveView("ViewFit")
-
+# Avoid ViewFit / activeView — hangs under QT_QPA_PLATFORM=offscreen
 doc.saveAs(SAVE)
 print("SAVED", SAVE)
 
@@ -76,3 +73,4 @@ for n in vis:
 
 App.closeDocument(doc.Name)
 print("DONE")
+Gui.getMainWindow().close() if hasattr(Gui, "getMainWindow") else None

@@ -425,6 +425,10 @@ def build_model(doc_name="SandWellPump", save_path=None):
     r_th_in_root, r_th_in_crest = iso_metric_radii(
         P["th_act_nom"], P["th_pitch"], external=False, clear_dia=P["th_clear"])
     r_oring_bore = 13.00                   # 26.0 mm smooth O-ring sealing bore
+    r_gland = 11.30                        # groove floor (~15% squeeze on 2 mm CS vs Ø26 bore)
+    # Spigot must slip past female M28 crests before male threads engage
+    # (female crest ID ≈ 25.38 → Ø25.0 gives ~0.38 mm diametral clearance).
+    r_spigot = 12.50
 
     # ISO M30x2.5 strainer
     r_scr_ext_crest, r_scr_ext_root = iso_metric_radii(
@@ -558,8 +562,13 @@ def build_model(doc_name="SandWellPump", save_path=None):
     n_mag = int(P["magnet_count_per_side"])
     mag_h = P["magnet_h"]
     can_top_t = 2.0                                   # top deck thickness
-    socket_d = 4.0                                    # can walls slip into head
-    r_insert = r_pis - 0.15                           # necked can OD in socket (glue slip)
+    socket_d = 5.0                                    # can walls slip into head
+    # Radial budget Ø15 magnet → Ø19.60 land is tight. Split the overlap:
+    # 1.00 mm head lip + 0.10 mm glue slip + ~1.00 mm can insert wall.
+    lip_t = 1.00                                      # printable head outer socket lip
+    glue_r = 0.10                                     # radial slip for epoxy
+    r_sock = r_pis - lip_t                            # head socket ID
+    r_insert = r_sock - glue_r                        # necked can OD in socket
     r_tube_sock = r_tube + 0.08                       # head bore around tube OD
     z_seat = z_mag_bot0                               # magnet floor / socket bottom
     z_rim = z_seat + socket_d                         # 145.5 — head rim / can steps to full OD
@@ -575,8 +584,8 @@ def build_model(doc_name="SandWellPump", save_path=None):
     # Hercules MUU-14X20X4.8: groove Ø14.00 × width 5.30 in Ø20 bore
     z_ucup0 = z_p0 + 2.0                              # 123.0 — short lead-in above tip
     z_ucup1 = z_ucup0 + 5.30                          # 128.3
-    z_cv2_ball = 126.5                                # closed on seat, inside head
-    z_cv2_pin = z_cv2_ball + ball_r + ball_lift       # 132.175 — above MUU, ~2.5 mm lift
+    z_cv2_ball = z_p0 + 5.5                           # closed on seat, inside head
+    z_cv2_pin = z_cv2_ball + ball_r + ball_lift       # above MUU, below magnet-seat floor
 
     # Individual Apex 15x10x5 N48 rings (10-pack). Alternate shade so rings read separately.
     C_MAGNET_B = (0.72, 0.74, 0.78)
@@ -598,7 +607,7 @@ def build_model(doc_name="SandWellPump", save_path=None):
              label="1018 Steel Radial Flux Pole Shoe (15x10x10mm)")
 
     # 3D-printed Lower Piston Head: CV2 + low MUU + slip-in sockets for magnet can.
-    # Can outer wall + flow tube glue into 4 mm deep sockets; magnets seat on z_seat floor.
+    # Can outer wall + flow tube glue into 5 mm deep sockets; magnets seat on z_seat floor.
     z_seat_oring = z_p0 + 2.5                         # 123.5
     piston_pts = [
         (2.40, z_p0),        # Seat orifice ~4.8 mm ID (< ball)
@@ -609,12 +618,12 @@ def build_model(doc_name="SandWellPump", save_path=None):
         (7.00, z_ucup1),
         (r_pis, z_ucup1),
         (r_pis, z_rim),      # OD up to rim (outer lip of can socket)
-        (r_insert, z_rim),   # into outer-wall annular socket
-        (r_insert, z_seat),
+        (r_sock, z_rim),     # into outer-wall annular socket
+        (r_sock, z_seat),
         (r_can_id, z_seat),  # magnet seat floor (outer)
         (r_tube_sock, z_seat),
-        (r_tube_sock, z_rim),  # tube socket wall
-        (r_tube_id, z_rim),
+        (r_tube_sock, z_seat - socket_d),  # tube socket down into head (no upward post)
+        (r_tube_id, z_seat - socket_d),
         (r_tube_id, z_ucup1 + 2.0),
         (4.20, z_ucup1 + 2.0),
         (4.20, z_seat_oring + 1.5),  # Ball chamber (~8.4 mm ID)
@@ -652,13 +661,14 @@ def build_model(doc_name="SandWellPump", save_path=None):
              make_cross_pin(z_cv2_pin, 19.5, pin_r), C_SS316,
              label="COTS Ø2x19.5mm 316 SS Press-Fit Ball-Stop Pin (CV2)")
 
-    # Printed magnet can: outer wall + flow tube slip 4 mm into head sockets, then full OD.
+    # Printed magnet can: outer wall + flow tube slip 5 mm into head sockets, then full OD.
     # Deck underside at stack top traps magnets/shoe. Glue the socket lands.
     # Assembly: load magnets onto tube → slip can into head sockets → glue.
     z_can0 = z_seat + 0.05                            # hairline above seat floor
+    z_tube0 = z_seat - socket_d + 0.15                # tube slips down into head socket
     can_pts = [
-        (r_tube_id, z_can0),
-        (r_tube, z_can0),                            # tube into head tube-socket
+        (r_tube_id, z_tube0),
+        (r_tube, z_tube0),                           # tube into head tube-socket
         (r_tube, z_deck),                            # tube up to deck underside
         (r_can_id, z_deck),                          # traps magnet stack
         (r_can_id, z_can0),                          # outer-wall ID
@@ -667,7 +677,7 @@ def build_model(doc_name="SandWellPump", save_path=None):
         (r_pis, z_rim),                              # step out flush with head OD
         (r_pis, z_can_top),
         (r_tube_id, z_can_top),                      # top deck to bore
-        (r_tube_id, z_can0),
+        (r_tube_id, z_tube0),
     ]
     add_part(doc, g_plg, "Plunger_Magnet_Can", make_revolved_profile(can_pts), C_PRINT_PETG,
              transparency=25,
@@ -681,7 +691,7 @@ def build_model(doc_name="SandWellPump", save_path=None):
     z_inlet_bot = 48.0
     z_collar1 = z_inlet_bot + 10.0                    # 58 — ~4 turns M30x2.5
     z_inlet_spigot_top = z_act0 + 13.9                # 83.9 — below bobbin ledge
-    z_inlet_gr0, z_inlet_gr1 = z_act0 + 10.0, z_act0 + 13.8
+    z_inlet_gr0, z_inlet_gr1 = z_act0 + 10.0, z_act0 + 13.0  # leave tip for 45° lead
     # Seat ~5.5 mm above orifice; pin ≥4 mm above collar into hex OD
     z_cv1_seat = z_inlet_bot + 5.5                    # 53.5
     z_cv1_ball = z_cv1_seat + 3.0                     # 56.5
@@ -696,10 +706,12 @@ def build_model(doc_name="SandWellPump", save_path=None):
         (r_th_ext_root, z_act0),
         (r_th_ext_root, z_inlet_gr0),
     ]
-    inlet_pts += printable_ext_oring_groove(12.90, 11.30, z_inlet_gr0, z_inlet_gr1)
-    z_inlet_oring = gland_flat_center(z_inlet_gr0, z_inlet_gr1, 12.90, 11.30)
+    inlet_pts += printable_ext_oring_groove(r_spigot, r_gland, z_inlet_gr0, z_inlet_gr1)
+    z_inlet_oring = gland_flat_center(z_inlet_gr0, z_inlet_gr1, r_spigot, r_gland)
+    # 45° tip lead past female crests (spigot OD already clears; tip eases start)
     inlet_pts += [
-        (12.90, z_inlet_spigot_top),
+        (r_spigot, z_inlet_spigot_top - 0.80),
+        (r_spigot - 0.80, z_inlet_spigot_top),
         (10.00, z_inlet_spigot_top),  # 20.0 mm ID → liner
         (10.00, z_bore0),
         # 45 deg cone from 20 mm bore down into open ball chamber
@@ -731,7 +743,7 @@ def build_model(doc_name="SandWellPump", save_path=None):
              label="3D-Printed Inlet Check-Valve Housing (1/4 in CV1)")
 
     add_part(doc, g_bot, "Inlet_Housing_ORing",
-             make_gland_oring(r_oring_bore, 11.30, z_inlet_oring, cs=2.0, flat_half=0.80),
+             make_gland_oring(r_oring_bore, r_gland, z_inlet_oring, cs=2.0, flat_half=0.80),
              C_VITON, label="COTS ~24x2mm Viton Housing Seal O-Ring (in gland)")
     add_part(doc, g_bot, "CV1_Seat_ORing", make_oring(2.90, 0.70, z_cv1_seat), C_VITON,
              label="COTS ~6x1.5mm Viton O-Ring Seat (CV1)")
@@ -792,30 +804,35 @@ def build_model(doc_name="SandWellPump", save_path=None):
              label="COTS 100-Mesh 316 SS Wire Cloth Sleeve")
 
     # ==========================================================================
-    # 01. TOP CAP — short collar + 2-barb 1/2" PEX (no in-pump damper)
-    # Print standing on Z: spigot/threads on bed, PEX barb up. 45-deg lips, no support.
+    # 01. TOP CAP — support-free spigot-down (45° shoulder bevel + 2-barb 1/2" PEX)
+    # Print standing on Z: spigot/threads on bed, PEX barb up. All overhangs ≤ 45°.
     # ==========================================================================
     z_cap0 = z_lin1 + 1.0                             # open bore just above liner
-    z_cap_collar = z_act1 + 7.0                       # short OD band (was +12)
+    # 45° underside flare from M28 thread root to full OD (eliminates flat cantilever)
+    z_cap_od0 = z_act1 + (r_od - r_th_ext_root)       # ≈ 239.1
+    z_cap_collar = z_cap_od0 + 7.0                    # 7 mm OD band for eye/wrench
     z_cap_cone1 = z_cap_collar + (r_od - 8.0)         # 45° to barb stem
-    # 2-barb PEX stem (dropped the third crest)
+    # 2-barb PEX stem
     z_barb0 = z_cap_cone1 + (8.0 - 5.30)
     z_crest1 = z_barb0 + 1.4
     z_valley1 = z_crest1 + 2.5
     z_crest2 = z_valley1 + 2.0
     z_cap_tip = z_crest2 + 3.5
+    # 45° tip lead + Ø25.0 spigot (clears female M28 crests into Ø26 O-ring bore)
     cap_pts = [
         (5.10, z_cap0),
-        (12.90, z_cap0),      # O-ring spigot matching 26.0 mm bobbin bore
+        (r_spigot - 0.80, z_cap0),
+        (r_spigot, z_cap0 + 0.80),
     ]
-    z_cap_gr0, z_cap_gr1 = z_cap0 + 1.2, z_cap0 + 4.0
-    cap_pts += printable_ext_oring_groove(12.90, 11.30, z_cap_gr0, z_cap_gr1)
-    z_cap_oring = gland_flat_center(z_cap_gr0, z_cap_gr1, 12.90, 11.30)
+    # Groove after lead-in; floor length keeps ~2 mm CS under 45° upper lip
+    z_cap_gr0, z_cap_gr1 = z_cap0 + 1.0, z_cap0 + 4.9
+    cap_pts += printable_ext_oring_groove(r_spigot, r_gland, z_cap_gr0, z_cap_gr1)
+    z_cap_oring = gland_flat_center(z_cap_gr0, z_cap_gr1, r_spigot, r_gland)
     cap_pts += [
-        (12.90, z_cap0 + 5.5),
-        (r_th_ext_root, z_cap0 + 5.5),
+        (r_spigot, z_cap0 + 5.9),
+        (r_th_ext_root, z_cap0 + 5.9),
         (r_th_ext_root, z_act1),
-        (r_od, z_act1),       # Shoulder against steel flux shell
+        (r_od, z_cap_od0),    # 45° underside bevel (support-free spigot-down)
         (r_od, z_cap_collar),
         (8.0, z_cap_cone1),
         (5.30, z_barb0),
@@ -830,18 +847,20 @@ def build_model(doc_name="SandWellPump", save_path=None):
         (5.10, z_cap0 + 11.0),
     ]
     top_cap = make_revolved_profile(cap_pts)
-    top_cap = cut_wrench_flats(top_cap, 31.0, z_act1 + 0.5, 6.0)
+    # Run wrench flats cleanly out both 45° cones (no flat horizontal roof)
+    top_cap = cut_wrench_flats(top_cap, 31.0, z_act1, (z_cap_collar - z_act1) + 4.0)
 
-    # Cable exit notch on +X rim so 2-wire exits into well annulus beside PEX
-    cap_wire_notch = Part.makeBox(P["cable_slot_d"] + 2.0, P["cable_slot_w"], 8.0,
+    # Cable exit notch on +X rim — extends out upper 45° cone (no flat ceiling)
+    cap_wire_notch = Part.makeBox(P["cable_slot_d"] + 2.0, P["cable_slot_w"],
+                                  (z_cap_collar - z_act1) + 6.0,
                                   App.Vector(r_od - P["cable_slot_d"], -P["cable_slot_w"] / 2.0, z_act1 - 0.5))
     top_cap = top_cap.cut(cap_wire_notch)
 
-    # Chordal lanyard eye in the short OD collar: breaks out on ±Y, stays inside OD.
+    # Chordal lanyard eye in the OD collar: breaks out on ±Y, stays inside OD.
     eye_r_hole = 2.5                     # Ø5 cord hole
     eye_wall_out = 3.0                   # radial meat between hole and pump OD
     eye_x = -(r_od - eye_r_hole - eye_wall_out)
-    eye_z = z_act1 + 3.5                 # centered in short collar
+    eye_z = z_cap_od0 + 3.5              # centered in full-OD collar
     chord_half = math.sqrt(max(r_od * r_od - eye_x * eye_x, 1.0))
     hole_len = 2.0 * chord_half + 6.0
     lug_hole = Part.makeCylinder(
@@ -863,7 +882,7 @@ def build_model(doc_name="SandWellPump", save_path=None):
     add_part(doc, g_cap, "Top_Cap_Integral_PEX_Barb", top_cap, C_PRINT_PETG,
              label="3D-Printed Top Cap w/ Integral 1/2 in PEX Barb + Lanyard Eye")
     add_part(doc, g_cap, "Top_Cap_ORing",
-             make_gland_oring(r_oring_bore, 11.30, z_cap_oring, cs=2.0, flat_half=0.80),
+             make_gland_oring(r_oring_bore, r_gland, z_cap_oring, cs=2.0, flat_half=0.80),
              C_VITON, label="COTS Viton Top Cap Seal O-Ring")
 
     # COTS flat 2-wire cable exits actuator rim notch into well annulus beside PEX
@@ -969,8 +988,11 @@ def build_model(doc_name="SandWellPump", save_path=None):
     set_tree_visibility(g_sec, True)
     set_tree_visibility(g_ref, False)
     if HAS_GUI:
-        Gui.ActiveDocument.ActiveView.viewIsometric()
-        Gui.SendMsgToActiveView("ViewFit")
+        try:
+            Gui.ActiveDocument.ActiveView.viewIsometric()
+            Gui.SendMsgToActiveView("ViewFit")
+        except Exception:
+            pass
 
     if save_path:
         os.makedirs(os.path.dirname(save_path), exist_ok=True)
