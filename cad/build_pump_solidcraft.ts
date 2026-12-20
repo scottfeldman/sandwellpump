@@ -86,7 +86,7 @@ function part(name: string) {
   component.create({ name: name, parent: "root", grounded: name === "02_Actuator_Cartridge" });
 }
 
-// Driving dimensions, matching the FreeCAD parameter block.
+// Driving dimensions, in millimeters.
 parameters.add({ name: "pump_od", expression: "34.93 mm", comment: "COTS flux shell OD" });
 parameters.add({ name: "casing_id", expression: "40.89 mm", comment: "1-1/2 in Sch 40 ID" });
 parameters.add({ name: "liner_id", expression: "20 mm" });

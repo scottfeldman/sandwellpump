@@ -4,7 +4,7 @@
 
 | Path | Contents |
 |------|----------|
-| `cad/` | FreeCAD parametric pump model (`build_pump_model.py`, `sand_well_pump.FCStd`, section PDF) |
+| `cad/` | SolidCraft pump model (`build_pump_solidcraft.ts`, `sand_well_pump.sc`, section PDF) |
 | `electronics/surface_driver/` | KiCad project for the 12V soft-PWM surface driver |
 | `firmware/pump_driver/` | TinyGo firmware for Raspberry Pi Pico |
 | `tools/tinygo/` | Local TinyGo toolchain (gitignored) |
