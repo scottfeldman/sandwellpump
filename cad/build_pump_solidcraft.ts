@@ -3,8 +3,8 @@
 
 const PLANE = { origin: [0, 0, 0], x_dir: [1, 0, 0], y_dir: [0, 0, 1] };
 
-const pump_od = 34.93;
-const shell_id = 31.62;
+const pump_od = 34.925;
+const shell_id = 31.623;
 const liner_od = 22.0;
 const liner_id = 20.0;
 const coil_id = 23.6;
@@ -87,7 +87,7 @@ function part(name: string) {
 }
 
 // Driving dimensions, in millimeters.
-parameters.add({ name: "pump_od", expression: "34.93 mm", comment: "COTS flux shell OD" });
+parameters.add({ name: "pump_od", expression: "34.925 mm", comment: "COTS flux shell OD" });
 parameters.add({ name: "casing_id", expression: "40.89 mm", comment: "1-1/2 in Sch 40 ID" });
 parameters.add({ name: "liner_id", expression: "20 mm" });
 parameters.add({ name: "stroke", expression: "38 mm" });
@@ -98,16 +98,8 @@ parameters.add({ name: "th_clear", expression: "0.20 mm", comment: "diametral PE
 // ---------------------------------------------------------------------------
 part("02_Actuator_Cartridge");
 
-tube("Outer_Steel_Flux_Shell", r_od, r_shell, z_act0, z_act1 - z_act0);
-solid.box({
-  name: "ShellCableNotch",
-  corner: [r_od - 3.0, -cable_w / 2, z_act1 - 6.5],
-  length: 4.0,
-  width: cable_w,
-  height: 7.0,
-  operation: "cut",
-  targets: ["Outer_Steel_Flux_Shell"],
-});
+const z_shell_top = 224.0;
+tube("Carbon_Steel_DOM_Flux_Shell", r_od, r_shell, z_act0, z_shell_top - z_act0);
 
 tube("SS316_Cylinder_Liner", r_lin_o, r_lin_i, z_lin0, z_lin1 - z_lin0);
 
@@ -124,7 +116,9 @@ const r_bob = r_shell - 0.08;
 const coil_ceil = r_bob - r_coil;
 const r_seat = r_lin_o + 0.08;
 const ledge_h = r_oring - r_seat;
-revolve("Coil_Bobbin_Threaded_Core", [
+const z_npt_top = 240.0;
+const r_npt_tap = 18.25625 / 2;
+revolve("Coil_Bobbin_Discharge_Top", [
   [r_m28_min, z_act0],
   [r_bob, z_act0],
   [r_bob, z_coilB0],
@@ -135,11 +129,16 @@ revolve("Coil_Bobbin_Threaded_Core", [
   [r_coil, z_div1],
   [r_coil, z_coilA1 - coil_ceil],
   [r_bob, z_coilA1],
-  [r_bob, z_act1],
-  [r_m28_min, z_act1],
-  [r_m28_min, z_act1 - 11.5],
-  [r_oring, z_act1 - 11.5],
-  [r_oring, z_lin1],
+  [r_bob, z_shell_top],
+  [r_od, z_shell_top],
+  [r_od, z_npt_top],
+  [r_npt_tap, z_npt_top],
+  [r_npt_tap, 223.0],
+  [4.6, 237.0],
+  [4.6, z_act1 + 2.0],
+  [5.1, z_lin1 + 12.0],
+  [5.1, z_lin1 + 1.0],
+  [10.0, z_lin1],
   [r_seat, z_lin1],
   [r_seat, z_lin0],
   [r_oring, z_lin0 - ledge_h],
@@ -147,21 +146,20 @@ revolve("Coil_Bobbin_Threaded_Core", [
   [r_m28_min, z_act0 + 10.0],
 ]);
 solid.box({
-  name: "BobbinWireBoss",
-  corner: [r_od - 2.6, -2.7, z_act1 - 6.0],
-  length: 2.5,
-  width: 5.4,
-  height: 7.0,
-  operation: "join",
-  targets: ["Coil_Bobbin_Threaded_Core"],
+  name: "BobbinCableNotch",
+  corner: [12.6, -cable_w / 2, z_coilA1],
+  length: 5.2,
+  width: cable_w,
+  height: 29.1,
+  operation: "cut",
+  targets: ["Coil_Bobbin_Discharge_Top"],
 });
-
 tube("Bumper_Lower_Viton", r_lin_i - 0.05, 7.0, z_lin0 + 0.5, 3.0);
 tube("Bumper_Upper_Viton", r_lin_i - 0.05, 7.0, z_lin1 - 3.5, 3.0);
 
-const c_x = r_od + 0.9;
-const c_z = z_act1 - 6.0;
-const c_len = 55.0;
+const c_x = 14.3;
+const c_z = z_coilA1;
+const c_len = z_npt_top + 2.5 - z_coilA1;
 solid.box({
   name: "CableWeb",
   corner: [c_x - 1.1, -1.3, c_z],
@@ -215,14 +213,18 @@ const z_seat = z_mag_bot0;
 const z_rim = z_seat + socket_d;
 const z_deck = z_mag_top1 + 0.2;
 const z_can_top = z_deck + 2.0;
-const ball_r = 3.175;
-const ball_lift = 2.5;
-const pin_hole_d = 1.84;
 const z_ucup0 = z_p0 + 2.0;
 const z_ucup1 = z_ucup0 + 5.3;
-const z_cv2_ball = z_p0 + 5.5;
-const z_cv2_pin = z_cv2_ball + ball_r + ball_lift;
-const z_seat_oring = z_p0 + 2.5;
+const cv2_ball_d = 6.5 * Math.SQRT2;
+const cv2_ball_r = cv2_ball_d / 2;
+const cv2_hole_r = 3.25;
+const cv2_chamber_r = 6.0;
+const z_cv2_hole = 111.5;
+const z_cv2_cone = z_cv2_hole + (cv2_chamber_r - cv2_hole_r);
+const z_cv2_ball = z_cv2_hole + (cv2_ball_r / Math.SQRT2 - cv2_hole_r) + cv2_ball_r / Math.SQRT2 + 0.03;
+const z_cv2_lift_center = z_cv2_ball + (6.5 * 16.0 / 11.0) * 3.0 / 16.0;
+const z_cv2_arm = z_cv2_lift_center + cv2_ball_r;
+const z_cv2_tube = z_cv2_arm;
 
 for (let i = 0; i < magnet_n; i++) {
   tube("Magnet_Lower_" + (i + 1), r_mag, r_mag_id, z_mag_bot0 + i * magnet_h, magnet_h);
@@ -231,7 +233,7 @@ for (let i = 0; i < magnet_n; i++) {
 tube("Center_Steel_Pole_Shoe", r_mag, r_mag_id, z_pole0, pole_h);
 
 revolve("Plunger_Lower_Piston_Head", [
-  [2.4, z_p0],
+  [cv2_hole_r, z_p0],
   [9.5, z_p0],
   [r_pis, z_p0 + 0.8],
   [r_pis, z_ucup0],
@@ -244,23 +246,10 @@ revolve("Plunger_Lower_Piston_Head", [
   [r_can, z_seat],
   [r_tube_sock, z_seat],
   [r_tube_sock, z_seat - socket_d],
-  [r_tube_id, z_seat - socket_d],
-  [r_tube_id, z_ucup1 + 2.0],
-  [4.2, z_ucup1 + 2.0],
-  [4.2, z_seat_oring + 1.5],
-  [3.4, z_seat_oring + 0.5],
-  [3.4, z_seat_oring - 0.5],
-  [2.4, z_seat_oring - 0.5],
+  [cv2_chamber_r, z_seat - socket_d],
+  [cv2_chamber_r, z_cv2_cone],
+  [cv2_hole_r, z_cv2_hole],
 ]);
-solid.cylinder({
-  name: "CV2_PinHole",
-  diameter: pin_hole_d,
-  height: 40,
-  base: [-20, 0, z_cv2_pin],
-  axis: "X",
-  operation: "cut",
-  targets: ["Plunger_Lower_Piston_Head"],
-});
 
 const z_seal0 = z_ucup0 + (5.3 - 4.8) / 2;
 const z_seal1 = z_seal0 + 4.8;
@@ -275,33 +264,16 @@ revolve("Urethane_UCup_Seal_MUU_14x20x4_8", [
   [7.05, z_seal1 - 0.25],
 ]);
 
-solid.torus({
-  name: "CV2_Seat_ORing",
-  body_name: "CV2_Seat_ORing",
-  major: 2.9,
-  minor: 0.7,
-  center: [0, 0, z_seat_oring],
-  operation: "new",
-});
 solid.sphere({
-  name: "CV2_Viton_Ball_6_35mm",
-  body_name: "CV2_Viton_Ball_6_35mm",
-  diameter: 6.35,
+  name: "CV2_PETG_Ball_9_19mm",
+  body_name: "CV2_PETG_Ball_9_19mm",
+  diameter: cv2_ball_d,
   center: [0, 0, z_cv2_ball],
-  operation: "new",
-});
-solid.cylinder({
-  name: "CV2_Stop_Pin",
-  body_name: "CV2_Stop_Pin",
-  radius: 1.0,
-  height: 19.5,
-  base: [-9.75, 0, z_cv2_pin],
-  axis: "X",
   operation: "new",
 });
 
 const z_can0 = z_seat + 0.05;
-const z_tube0 = z_seat - socket_d + 0.15;
+const z_tube0 = z_cv2_tube;
 revolve("Plunger_Magnet_Can", [
   [r_tube_id, z_tube0],
   [r_tube, z_tube0],
@@ -314,6 +286,33 @@ revolve("Plunger_Magnet_Can", [
   [r_pis, z_can_top],
   [r_tube_id, z_can_top],
 ]);
+sketch.create({
+  name: "CV2_SpiderArm_Sk",
+  plane: { origin: [0, 0, z_cv2_arm], x_dir: [1, 0, 0], y_dir: [0, 1, 0] },
+});
+sketch.line({
+  points: [
+    [-0.2, -0.8],
+    [4.3, -0.8],
+    [4.3, 0.8],
+    [-0.2, 0.8],
+  ],
+  closed: true,
+});
+sketch.finish({});
+solid.extrude({
+  name: "CV2_SpiderArm",
+  sketch: "CV2_SpiderArm_Sk",
+  distance: 2.0,
+  operation: "join",
+  targets: ["Plunger_Magnet_Can"],
+});
+solid.pattern.circular({
+  name: "CV2_SpiderArms",
+  features: ["CV2_SpiderArm"],
+  axis: "Z",
+  count: 3,
+});
 
 // ---------------------------------------------------------------------------
 // 04a Inlet
@@ -325,13 +324,17 @@ const z_collar1 = 58.0;
 const z_spigot_top = z_act0 + 13.9;
 const z_gr0 = z_act0 + 10.0;
 const z_gr1 = z_act0 + 13.0;
-const z_cv1_seat = z_inlet_bot + 5.5;
-const z_cv1_ball = z_cv1_seat + 3.0;
-const z_cv1_pin = z_cv1_ball + ball_r + ball_lift;
-const z_bore0 = z_cv1_pin + 2.0;
+const cv1_ball_r = 8.0;
+const cv1_hole_r = 5.5;
+const cv1_chamber_r = 11.0;
+const z_cv1_hole = 52.5;
+const z_cv1_cone = z_cv1_hole + (cv1_chamber_r - cv1_hole_r);
+const z_cv1_ball = z_cv1_hole + (cv1_ball_r / Math.SQRT2 - cv1_hole_r) + cv1_ball_r / Math.SQRT2 + 0.03;
+const z_cv1_spider = z_cv1_hole + (cv1_ball_r / Math.SQRT2 - cv1_hole_r) + cv1_ball_r / Math.SQRT2 + cv1_ball_r + 3.0;
+const z_cv1_ledge = z_cv1_spider + 2.0;
 const inletGroove = groove(r_spigot, r_gland, z_gr0, z_gr1);
 const inletPts: number[][] = [
-  [2.4, z_inlet_bot],
+  [cv1_hole_r, z_inlet_bot],
   [r_m30_maj, z_inlet_bot],
   [r_m30_maj, z_collar1],
   [r_od, z_collar1],
@@ -344,12 +347,10 @@ inletPts.push(
   [r_spigot, z_spigot_top - 0.8],
   [r_spigot - 0.8, z_spigot_top],
   [10.0, z_spigot_top],
-  [10.0, z_bore0],
-  [4.2, z_bore0 - (10.0 - 4.2)],
-  [4.2, z_cv1_seat + 1.0],
-  [3.4, z_cv1_seat + 0.5],
-  [3.4, z_cv1_seat - 0.5],
-  [2.4, z_cv1_seat - 0.5],
+  [10.0, z_cv1_ledge],
+  [cv1_chamber_r, z_cv1_ledge],
+  [cv1_chamber_r, z_cv1_cone],
+  [cv1_hole_r, z_cv1_hole],
 );
 revolve("Inlet_CheckValve_Housing", inletPts);
 
@@ -373,16 +374,6 @@ solid.box({
   operation: "cut",
   targets: ["Inlet_CheckValve_Housing"],
 });
-solid.cylinder({
-  name: "CV1_PinHole",
-  diameter: pin_hole_d,
-  height: 50,
-  base: [-25, 0, z_cv1_pin],
-  axis: "X",
-  operation: "cut",
-  targets: ["Inlet_CheckValve_Housing"],
-});
-
 const glandTube = 0.75;
 solid.torus({
   name: "Inlet_Housing_ORing",
@@ -392,29 +383,52 @@ solid.torus({
   center: [0, 0, inletGroove.zc],
   operation: "new",
 });
-solid.torus({
-  name: "CV1_Seat_ORing",
-  body_name: "CV1_Seat_ORing",
-  major: 2.9,
-  minor: 0.7,
-  center: [0, 0, z_cv1_seat],
-  operation: "new",
-});
 solid.sphere({
-  name: "CV1_Viton_Ball_6_35mm",
-  body_name: "CV1_Viton_Ball_6_35mm",
-  diameter: 6.35,
+  name: "CV1_PETG_Ball_16mm",
+  body_name: "CV1_PETG_Ball_16mm",
+  diameter: 16.0,
   center: [0, 0, z_cv1_ball],
   operation: "new",
 });
 solid.cylinder({
-  name: "CV1_Stop_Pin",
-  body_name: "CV1_Stop_Pin",
-  radius: 1.0,
-  height: 34.9,
-  base: [-17.45, 0, z_cv1_pin],
-  axis: "X",
+  name: "CV1_Ball_Spider",
+  body_name: "CV1_Ball_Spider",
+  radius: 2.2,
+  height: 2.0,
+  base: [0, 0, z_cv1_spider],
+  axis: "Z",
   operation: "new",
+});
+sketch.create({
+  name: "CV1_SpiderArm_Sk",
+  plane: { origin: [0, 0, z_cv1_spider], x_dir: [1, 0, 0], y_dir: [0, 1, 0] },
+});
+sketch.line({
+  points: [
+    [-1.1, 1.2],
+    [1.1, 1.2],
+    [1.1, 9.4],
+    [2.1, 9.4],
+    [2.1, 10.55],
+    [-2.1, 10.55],
+    [-2.1, 9.4],
+    [-1.1, 9.4],
+  ],
+  closed: true,
+});
+sketch.finish({});
+solid.extrude({
+  name: "CV1_SpiderArm",
+  sketch: "CV1_SpiderArm_Sk",
+  distance: 2.0,
+  operation: "join",
+  targets: ["CV1_Ball_Spider"],
+});
+solid.pattern.circular({
+  name: "CV1_SpiderArms",
+  features: ["CV1_SpiderArm"],
+  axis: "Z",
+  count: 3,
 });
 
 // ---------------------------------------------------------------------------
@@ -477,101 +491,9 @@ solid.pattern.circular({
 
 tube("Sand_Screen_100Mesh_SS", 17.1, 16.6, 14.5, z_inlet_bot - 15.0);
 
-// ---------------------------------------------------------------------------
-// 01 Top cap
-// ---------------------------------------------------------------------------
-part("01_Top_Cap_Assembly");
-
-const z_cap0 = z_lin1 + 1.0;
-const z_cap_od0 = z_act1 + (r_od - r_th_ext_root);
-const z_cap_collar = z_cap_od0 + 7.0;
-const z_cap_cone1 = z_cap_collar + (r_od - 8.0);
-const z_barb0 = z_cap_cone1 + (8.0 - 5.3);
-const z_crest1 = z_barb0 + 1.4;
-const z_valley1 = z_crest1 + 2.5;
-const z_crest2 = z_valley1 + 2.0;
-const z_cap_tip = z_crest2 + 3.5;
-const capGroove = groove(r_spigot, r_gland, z_cap0 + 1.0, z_cap0 + 4.9);
-const capPts: number[][] = [
-  [5.1, z_cap0],
-  [r_spigot - 0.8, z_cap0],
-  [r_spigot, z_cap0 + 0.8],
-];
-for (const p of capGroove.pts) capPts.push(p);
-capPts.push(
-  [r_spigot, z_cap0 + 5.9],
-  [r_m28_maj, z_cap0 + 5.9],
-  [r_m28_maj, z_act1],
-  [r_od, z_cap_od0],
-  [r_od, z_cap_collar],
-  [8.0, z_cap_cone1],
-  [5.3, z_barb0],
-  [6.05, z_crest1],
-  [6.05, z_crest1 + 1.0],
-  [5.3, z_valley1],
-  [6.05, z_crest2],
-  [6.05, z_crest2 + 1.0],
-  [5.45, z_cap_tip],
-  [4.6, z_cap_tip],
-  [4.6, z_act1 + 2.0],
-  [5.1, z_cap0 + 11.0],
-);
-revolve("Top_Cap_Integral_PEX_Barb", capPts);
-
-const capFlatH = z_cap_collar - z_act1 + 4.0;
-solid.box({
-  name: "CapFlatPos",
-  corner: [-30, 15.5, z_act1],
-  length: 60,
-  width: 30,
-  height: capFlatH,
-  operation: "cut",
-  targets: ["Top_Cap_Integral_PEX_Barb"],
-});
-solid.box({
-  name: "CapFlatNeg",
-  corner: [-30, -45.5, z_act1],
-  length: 60,
-  width: 30,
-  height: capFlatH,
-  operation: "cut",
-  targets: ["Top_Cap_Integral_PEX_Barb"],
-});
-solid.box({
-  name: "CapCableNotch",
-  corner: [r_od - cable_d, -cable_w / 2, z_act1 - 0.5],
-  length: cable_d + 2.0,
-  width: cable_w,
-  height: z_cap_collar - z_act1 + 6.0,
-  operation: "cut",
-  targets: ["Top_Cap_Integral_PEX_Barb"],
-});
-const eye_r = 2.5;
-const eye_x = -(r_od - eye_r - 3.0);
-const eye_z = z_cap_od0 + 3.5;
-const chord = Math.sqrt(Math.max(r_od * r_od - eye_x * eye_x, 1.0));
-const hole_len = 2 * chord + 6.0;
-solid.cylinder({
-  name: "LanyardEye",
-  diameter: 5.0,
-  height: hole_len,
-  base: [eye_x, -hole_len / 2, eye_z],
-  axis: "Y",
-  operation: "cut",
-  targets: ["Top_Cap_Integral_PEX_Barb"],
-});
-solid.torus({
-  name: "Top_Cap_ORing",
-  body_name: "Top_Cap_ORing",
-  major: 12.15,
-  minor: glandTube,
-  center: [0, 0, capGroove.zc],
-  operation: "new",
-});
-
 component.activate({ component: "root" });
 
 const bodies = inspect.measure({ names_only: true });
 console.log("bodies " + bodies.body_count);
-console.log("tip " + z_cap_tip + " inlet_oring " + inletGroove.zc + " cap_oring " + capGroove.zc);
+console.log("npt top " + z_npt_top + " inlet_oring " + inletGroove.zc);
 bodies;

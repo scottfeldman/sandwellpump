@@ -8,7 +8,11 @@
 | `electronics/surface_driver/` | KiCad project for the 12V soft-PWM surface driver |
 | `firmware/pump_driver/` | TinyGo firmware for Raspberry Pi Pico |
 | `tools/tinygo/` | Local TinyGo toolchain (gitignored) |
-| `docs/` | Notes (optional) |
+| `docs/` | Notes, including the mechanical [BOM](docs/BOM.md) |
+
+## Bill of materials
+
+The pump BOM, with quantities from the SolidCraft model and supplier links, is in [`docs/BOM.md`](docs/BOM.md).
 
 ## Surface electronics
 
