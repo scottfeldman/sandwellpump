@@ -11,4 +11,5 @@ electronics/surface_driver/*.kicad_prl
 cad/*.FCBak
 cad/__pycache__/
 cad/gui_view_check.png
+cad/.~*.sc.lock
 .DS_Store
